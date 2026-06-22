@@ -7,25 +7,37 @@
   <style>
     body { font-family: sans-serif; padding: 1.5rem; background: #f5f5f5; margin: 0; }
     h2 { font-size: 18px; font-weight: 500; margin: 0 0 1rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-    .card { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 1rem 1.25rem; }
-    .card-title { font-size: 15px; font-weight: 500; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; color: #111; }
-    .card-title i { font-size: 18px; color: #888; }
-    .versions { display: flex; flex-wrap: wrap; gap: 6px; }
-    .badge { font-size: 12px; padding: 3px 8px; border-radius: 6px; background: #e8f0fe; color: #1a56db; }
-    .error { font-size: 13px; color: #c0392b; }
+    .wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; background: white; border-radius: 12px; overflow: hidden; }
+    th { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e5e5e5; color: #555; font-weight: 500; white-space: nowrap; }
+    th.mc { text-align: center; }
+    td { padding: 7px 10px; border-bottom: 0.5px solid #e5e5e5; white-space: nowrap; }
+    td.center { text-align: center; }
+    tr:hover td { background: #fafafa; }
+    tr.group-header td { background: #f0f0f0; font-weight: 500; font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 0.05em; }
+    .yes { color: #1a7a3f; font-size: 16px; }
+    .no { color: #ccc; font-size: 16px; }
+    .err { font-size: 12px; color: #c0392b; }
   </style>
 </head>
 <body>
-  <h2>Mod versions</h2>
-  <div class="grid" id="results"><p>Loading...</p></div>
-
+  <h2>Mod compatibility</h2>
+  <div class="wrap">
+    <div id="results"><p>Loading...</p></div>
+  </div>
   <script>
-    const mods = [
-      "skyhanni", "odin", "nofrills", "skyblock-overhaul",
-      "skyblock-profile-viewer", "skyblocker-liap", "skyocean", "firmament", "noammaddons",
-      "devonian", "blade-addons", "feesh"
+    const groups = [
+      {
+        name: "Goat mods",
+        mods: ["skyhanni", "odin", "nofrills", "skyblock-overhaul", "skyblock-profile-viewer", "skyblocker-liap", "skyocean", "firmament"]
+      },
+      {
+        name: "Shitter mods",
+        mods: ["noammaddons", "devonian", "blade-addons", "feesh"]
+      }
     ];
+
+    const allMods = groups.flatMap(g => g.mods);
 
     const getLatest = async (slug) => {
       const res = await fetch(`https://api.modrinth.com/v2/project/${slug}/version`);
@@ -34,23 +46,58 @@
       return versions[0];
     };
 
+    function compareVersions(a, b) {
+      const ap = a.split(".").map(Number);
+      const bp = b.split(".").map(Number);
+      const len = Math.max(ap.length, bp.length);
+      for (let i = 0; i < len; i++) {
+        const av = ap[i] ?? 0, bv = bp[i] ?? 0;
+        if (av !== bv) return bv - av;
+      }
+      return 0;
+    }
+
     (async () => {
-      const results = await Promise.all(mods.map(async (v) => {
+      const results = await Promise.all(allMods.map(async (v) => {
         const latest = await getLatest(v);
-        if (!latest) return { mod: v, error: "not found" };
-        return { mod: v, game_versions: latest.game_versions };
+        if (!latest) return { mod: v, error: true, game_versions: [] };
+        return { mod: v, error: false, game_versions: latest.game_versions };
       }));
 
-      const container = document.getElementById("results");
-      container.innerHTML = results.map(r => `
-        <div class="card">
-          <p class="card-title"><i class="ti ti-puzzle"></i>${r.mod}</p>
-          ${r.error
-            ? `<p class="error">⚠ ${r.error}</p>`
-            : `<div class="versions">${r.game_versions.map(v => `<span class="badge">${v}</span>`).join("")}</div>`
-          }
-        </div>
-      `).join("");
+      const resultMap = Object.fromEntries(results.map(r => [r.mod, r]));
+
+      const allVersions = [...new Set(
+        results.flatMap(r => r.game_versions)
+          .filter(v => /^\d+(\.\d+)*$/.test(v))
+      )].sort(compareVersions);
+
+      const rows = groups.map(g => {
+        const groupRow = `<tr class="group-header"><td colspan="${allVersions.length + 1}">${g.name}</td></tr>`;
+        const modRows = g.mods.map(mod => {
+          const r = resultMap[mod];
+          return `<tr>
+            <td>${mod}</td>
+            ${r.error
+              ? `<td class="err" colspan="${allVersions.length}">not found</td>`
+              : allVersions.map(v => `
+                  <td class="center">
+                    ${r.game_versions.includes(v) ? '<span class="yes">✓</span>' : '<span class="no">·</span>'}
+                  </td>`).join("")}
+          </tr>`;
+        }).join("");
+        return groupRow + modRows;
+      }).join("");
+
+      document.getElementById("results").innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Mod</th>
+              ${allVersions.map(v => `<th class="mc">${v}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`;
     })();
   </script>
 </body>
