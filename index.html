@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Mod Versions</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+  <style>
+    body { font-family: sans-serif; padding: 1.5rem; background: #f5f5f5; margin: 0; }
+    h2 { font-size: 18px; font-weight: 500; margin: 0 0 1rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .card { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 1rem 1.25rem; }
+    .card-title { font-size: 15px; font-weight: 500; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; color: #111; }
+    .card-title i { font-size: 18px; color: #888; }
+    .versions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge { font-size: 12px; padding: 3px 8px; border-radius: 6px; background: #e8f0fe; color: #1a56db; }
+    .error { font-size: 13px; color: #c0392b; }
+  </style>
+</head>
+<body>
+  <h2>Mod versions</h2>
+  <div class="grid" id="results"><p>Loading...</p></div>
+
+  <script>
+    const mods = [
+      "skyhanni", "odin", "nofrills", "skyblock-overhaul",
+      "skyblock-profile-viewer", "skyblocker-liap", "skyocean", "firmament", "noammaddons",
+      "devonian", "blade-addons"
+    ];
+
+    const getLatest = async (slug) => {
+      const res = await fetch(`https://api.modrinth.com/v2/project/${slug}/version`);
+      const versions = await res.json();
+      if (!Array.isArray(versions) || versions.length === 0) return null;
+      return versions[0];
+    };
+
+    (async () => {
+      const results = await Promise.all(mods.map(async (v) => {
+        const latest = await getLatest(v);
+        if (!latest) return { mod: v, error: "not found" };
+        return { mod: v, game_versions: latest.game_versions };
+      }));
+
+      const container = document.getElementById("results");
+      container.innerHTML = results.map(r => `
+        <div class="card">
+          <p class="card-title"><i class="ti ti-puzzle"></i>${r.mod}</p>
+          ${r.error
+            ? `<p class="error">⚠ ${r.error}</p>`
+            : `<div class="versions">${r.game_versions.map(v => `<span class="badge">${v}</span>`).join("")}</div>`
+          }
+        </div>
+      `).join("");
+    })();
+  </script>
+</body>
+</html>
